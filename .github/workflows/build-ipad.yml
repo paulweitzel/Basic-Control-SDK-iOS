@@ -1,0 +1,57 @@
+name: Build Double iPad app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+
+    steps:
+      - name: Download the repository
+        uses: actions/checkout@v4
+
+      - name: Build the app for a physical iPad
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="DoubleBasicHelloWorld/DoubleBasicHelloWorld.xcodeproj"
+
+          # Point the sample at the SDK included in this repository.
+          sed -i '' \
+            's|../DoubleBasicExample/Products/DoubleControlSDK.framework|../DoubleControlSDK.framework|g' \
+            "$project/project.pbxproj"
+
+          xcodebuild -version
+          xcodebuild \
+            -project "$project" \
+            -target DoubleBasicHelloWorld \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/double-build" \
+            build
+
+      - name: Package the app as an IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          cp -R "$RUNNER_TEMP/double-build/DoubleBasicHelloWorld.app" \
+            "$RUNNER_TEMP/package/Payload/"
+          cd "$RUNNER_TEMP/package"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/DoubleRobot.ipa" Payload
+
+      - name: Save the IPA for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: DoubleRobot-iPad
+          path: DoubleRobot.ipa
+          if-no-files-found: error
